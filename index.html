@@ -41,7 +41,7 @@ const PROF='cristinabovo18@gmail.com',app=document.getElementById('app');
 const DIAS=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const ST={presente:'Presente',faltou:'Faltou',desmarcou:'Desmarcou com antecedência'};
 const MSG_PADRAO='Oi, {nome}! Tudo bem? 😊 Passando pra lembrar da nossa aula {dia}, às {hora}. Você consegue vir? Me confirma por aqui, tá? Se rolar algum imprevisto, me avisa com pelo menos 3 horas de antecedência pra gente conseguir repor a aula. Até lá! 💪';
-let eu=null,cur=null,alunos=[],editT=null,ctx=null,postPrint=false,cadastro=false,aba='alunos',diaAg=null,modoAg='semana',dataSel=null,editC=null,abaAl='treinos',editSlot=null,msgTpl=MSG_PADRAO,trAll=[];
+let eu=null,cur=null,alunos=[],editT=null,ctx=null,postPrint=false,cadastro=false,aba='alunos',diaAg=null,modoAg='semana',dataSel=null,editC=null,abaAl='treinos',editSlot=null,msgTpl=MSG_PADRAO,trAll=[],finMes=null,finEdit=null,finItens=[],recuperar=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const v=id=>document.getElementById(id).value.trim();
 const br=d=>d.split('-').reverse().join('/');
@@ -76,7 +76,8 @@ const dados=()=>({...Object.fromEntries('nome telefone modalidade valor periodo 
 const completo=()=>{if(v('f_nome')&&v('f_modalidade'))return true;alert('Preencha o nome e a modalidade.');return false};
 
 async function tela(){
- if(!eu){app.innerHTML=cadastro?'<h3>Criar minha conta</h3><small>Use o mesmo e-mail que você passou para a professora.</small><input id="e" type="email" placeholder="Seu e-mail"><input id="p" type="password" placeholder="Crie uma senha (8 ou mais caracteres)"><input id="p2" type="password" placeholder="Repita a senha"><button data-do="criar">Criar minha conta</button><button class="s" data-do="jatenho">Já tenho conta</button>':'<input id="e" type="email" placeholder="Seu e-mail"><input id="p" type="password" placeholder="Sua senha"><button data-do="entrar">Entrar</button><button class="s" data-do="primeiro">Primeiro acesso? Criar minha conta</button>';return}
+ if(recuperar){app.innerHTML='<h3>Criar nova senha</h3><small>Digite a nova senha para entrar no Dindi Personal.</small><input id="ns1" type="password" placeholder="Nova senha (8 ou mais caracteres)"><input id="ns2" type="password" placeholder="Repita a nova senha"><button data-do="novasenha">Salvar nova senha</button>';return}
+ if(!eu){app.innerHTML=cadastro?'<h3>Criar minha conta</h3><small>Use o mesmo e-mail que você passou para a professora.</small><input id="e" type="email" placeholder="Seu e-mail"><input id="p" type="password" placeholder="Crie uma senha (8 ou mais caracteres)"><input id="p2" type="password" placeholder="Repita a senha"><button data-do="criar">Criar minha conta</button><button class="s" data-do="jatenho">Já tenho conta</button>':'<input id="e" type="email" placeholder="Seu e-mail"><input id="p" type="password" placeholder="Sua senha"><button data-do="entrar">Entrar</button><button class="s" data-do="esqueci">Esqueci minha senha</button><button class="s" data-do="primeiro">Primeiro acesso? Criar minha conta</button>';return}
  const prof=eu===PROF;
  if(prof)msgTpl=(ok(await sb.from('configuracoes').select('*')).find(c=>c.chave==='msg_lembrete')||{}).valor||MSG_PADRAO;
  alunos=ok(await sb.from('alunos').select('*').order('nome'));
@@ -101,6 +102,7 @@ async function tela(){
   const fb=ok(await sb.from('feedbacks').select('*').eq('aluno_id',a.id).order('criado',{ascending:false}));
   const fd=ok(await sb.from('fichas').select('*').eq('aluno_id',a.id))[0]||{};
   const rvs=ok(await sb.from('renovacoes').select('*').eq('aluno_id',a.id).order('criado'));
+  const rcs=ok(await sb.from('recebimentos').select('*').eq('aluno_id',a.id).order('mes'));
   const reg=ok(await sb.from('registros').select('*').eq('aluno_id',a.id).order('data'));
   const conc=ok(await sb.from('conclusoes').select('*').eq('aluno_id',a.id).order('data',{ascending:false}));
   const sem=semanaSP(),feitaDe=x=>conc.find(c=>c.agenda_id===x.id&&c.semana===semDe(dataAg(x)));
@@ -139,7 +141,7 @@ async function tela(){
    }else if(abaAl==='desempenho'){
     h+='<h3>Meu desempenho</h3>'+filtrosDes(false)+painel(a,{ag,conc,reg},fd.liberada?fd:null,[],false);
    }else if(abaAl==='fin'){
-    h+=`<h3>Financeiro</h3><div class="card"><b>Valor do plano:</b> ${a.valor==null?'não informado':dinheiro(a.valor)}\n<b>Situação:</b> ${fin.pago?'✅ Pago':'⏳ Pendente'}${fin.pago&&fin.pago_em?' <small>em '+br(fin.pago_em)+'</small>':''}</div>`+rvs.map(r=>`<div class="card"><b>Renovação de ${new Date(r.criado).toLocaleDateString('pt-BR')}</b> <small>+${r.aulas} aulas</small>\n<b>Valor:</b> ${r.valor==null?'não informado':dinheiro(r.valor)}\n<b>Situação:</b> ${r.pago?'✅ Pago':'⏳ Pendente'}${r.pago&&r.pago_em?' <small>em '+br(r.pago_em)+'</small>':''}</div>`).join('');
+    h+=`<h3>Financeiro</h3><div class="card"><b>Valor do plano:</b> ${a.valor==null?'não informado':dinheiro(a.valor)}\n<b>Situação:</b> ${fin.pago?'✅ Pago':'⏳ Pendente'}${fin.pago&&fin.pago_em?' <small>em '+br(fin.pago_em)+'</small>':''}</div>`+rvs.map(r=>`<div class="card"><b>Renovação de ${new Date(r.criado).toLocaleDateString('pt-BR')}</b> <small>+${r.aulas} aulas</small>\n<b>Valor:</b> ${r.valor==null?'não informado':dinheiro(r.valor)}\n<b>Situação:</b> ${r.pago?'✅ Pago':'⏳ Pendente'}${r.pago&&r.pago_em?' <small>em '+br(r.pago_em)+'</small>':''}</div>`).join('')+rcs.map(r=>`<div class="card"><b>${esc(r.descricao||'Recebimento')}</b> <small>${mesLab(r.mes.slice(0,7))}</small>\n<b>Valor:</b> ${r.valor==null?'não informado':dinheiro(r.valor)}\n<b>Situação:</b> ${r.pago?'✅ Pago':'⏳ Pendente'}${r.pago&&r.pago_em?' <small>em '+br(r.pago_em)+'</small>':''}</div>`).join('');
    }else{
     if(!ativo(a))h+='<div class="card aviso"><b>Seu plano está inativo.</b>\nFale com a professora para reativar e voltar a ver seus treinos.</div>';
     const dasem=ag.filter(x=>semDe(dataAg(x))===sem),pendSem=dasem.filter(x=>!feitaDe(x));
@@ -158,24 +160,34 @@ async function tela(){
  app.innerHTML=h+'<button class="s" data-do="sair">Sair</button>';
 }
 
+const MESES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const mesLab=m=>MESES[+m.slice(5,7)-1]+'/'+m.slice(0,4);
+const dSP=t=>new Date(t).toLocaleDateString('sv',{timeZone:'America/Sao_Paulo'});
 async function finView(){
- const fn=ok(await sb.from('financeiro').select('*')),rv=ok(await sb.from('renovacoes').select('*').order('criado'));
- const pacoteOk=a=>!!fn.find(f=>f.aluno_id===a.id&&f.pago);
- const lista=alunos.filter(ativo),outros=alunos.filter(x=>!ativo(x));
- const itens=l=>l.flatMap(a=>[{v:a.valor,p:pacoteOk(a)}].concat(rv.filter(r=>r.aluno_id===a.id).map(r=>({v:r.valor,p:!!r.pago}))));
- const tot=l=>l.reduce((t,x)=>t+Number(x.v||0),0);
- const linha=(rot,val,p,em,dop,dopend,id)=>`\n<b>${rot}:</b> ${val==null?'não informado':dinheiro(val)}\n<b>${p?'✅ Pago':'⏳ Pendente'}</b>${p&&em?' <small>em '+br(em)+'</small>':''}<button class="${p?'s':''}" data-do="${p?dopend:dop}" data-id="${id}">${p?'Marcar como pendente':'Marcar como pago'}</button>`;
- const card=a=>{
-  const f=fn.find(x=>x.aluno_id===a.id)||{};
-  return `<div class="card"><b>${esc(a.nome)}</b> <small>${esc(a.modalidade)}</small>${linha('Pacote atual',a.valor,pacoteOk(a),f.pago_em,'pago','pendente',a.id)}${rv.filter(r=>r.aluno_id===a.id).map(r=>linha('Renovação de '+new Date(r.criado).toLocaleDateString('pt-BR')+' (+'+r.aulas+' aulas)',r.valor,r.pago,r.pago_em,'rpago','rpend',r.id)).join('')}</div>`;
+ const fn=ok(await sb.from('financeiro').select('*')),rv=ok(await sb.from('renovacoes').select('*').order('criado')),rc=ok(await sb.from('recebimentos').select('*').order('mes'));
+ const atual=hojeSP().slice(0,7);if(!finMes)finMes=atual;
+ const nm=id=>(alunos.find(x=>x.id===id)||{}).nome||'';
+ const it=[];
+ alunos.forEach(a=>{const f=fn.find(x=>x.aluno_id===a.id)||{};it.push({key:'p:'+a.id,tipo:'p',al:a,rot:'Pacote atual',valor:a.valor,pago:!!f.pago,pago_em:f.pago_em,mes:(f.mes||a.inicio||hojeSP()).slice(0,7)})});
+ rv.forEach(r=>{const a=alunos.find(x=>x.id===r.aluno_id);if(a)it.push({key:'r:'+r.id,tipo:'r',al:a,rot:'Renovação de '+new Date(r.criado).toLocaleDateString('pt-BR')+' (+'+r.aulas+' aulas)',valor:r.valor,pago:!!r.pago,pago_em:r.pago_em,mes:(r.mes||dSP(r.criado)).slice(0,7)})});
+ rc.forEach(r=>{const a=alunos.find(x=>x.id===r.aluno_id);if(a)it.push({key:'m:'+r.id,tipo:'m',al:a,rot:r.descricao||'Recebimento avulso',desc:r.descricao||'',valor:r.valor,pago:!!r.pago,pago_em:r.pago_em,mes:r.mes.slice(0,7)})});
+ finItens=it;
+ const meses=[...new Set(it.map(x=>x.mes).concat([atual,finMes]))].sort();
+ const somaD=l=>l.reduce((t,x)=>t+Number(x.valor||0),0);
+ const sel=finMes==='todos'?it:it.filter(x=>x.mes===finMes);
+ const ativos=sel.filter(x=>ativo(x.al)),inat=sel.filter(x=>!ativo(x.al));
+ const card=x=>{
+  if(finEdit===x.key)return `<div class="card" style="white-space:normal"><b>${esc(x.al.nome)}</b> <small>${esc(x.rot)}</small><label>Valor (R$)<input id="fv" type="number" step="0.01" value="${x.valor==null?'':x.valor}"></label><label>Mês do recebimento<input id="fm" type="month" value="${x.mes}"></label>${x.tipo==='m'?`<label>Descrição<input id="fd" value="${esc(x.desc)}"></label>`:''}<button data-do="fsalvar" data-id="${x.key}">Salvar</button><button class="s" data-do="fcancel">Cancelar</button>${x.tipo==='m'?`<button class="s" data-do="fdel" data-id="${x.key}">Excluir recebimento</button>`:''}</div>`;
+  return `<div class="card"><b>${esc(x.al.nome)}</b> <small>${esc(x.al.modalidade)} · ${mesLab(x.mes)}</small>\n${esc(x.rot)}: <b>${x.valor==null?'valor não informado':dinheiro(x.valor)}</b>\n<b>${x.pago?'✅ Pago':'⏳ Pendente'}</b>${x.pago&&x.pago_em?' <small>em '+br(x.pago_em)+'</small>':''}<button class="${x.pago?'s':''}" data-do="${x.pago?'fpend':'fpago'}" data-id="${x.key}">${x.pago?'Marcar como pendente':'Marcar como pago'}</button><button class="s" data-do="fedit" data-id="${x.key}">Editar valor ou mês</button></div>`;
  };
- const it=itens(lista),pg=it.filter(x=>x.p),pd=it.filter(x=>!x.p);
- const temPend=a=>!pacoteOk(a)||rv.some(r=>r.aluno_id===a.id&&!r.pago);
- const comPend=lista.filter(temPend),semPend=lista.filter(a=>!temPend(a));
- let h=`<h3>Financeiro (só você vê)</h3><div class="card"><b>Resumo dos alunos ativos</b>\nPagos: ${pg.length} (${dinheiro(tot(pg))})\n<b>Pendentes: ${pd.length} (${dinheiro(tot(pd))})</b></div>`;
- h+=(comPend.length?'<h3>Com pendência</h3>'+comPend.map(card).join(''):'')+(semPend.length?'<h3>Tudo pago</h3>'+semPend.map(card).join(''):'');
- if(!lista.length)h+='<p>Nenhum aluno ativo.</p>';
- if(outros.length)h+=`<details class="card" style="white-space:normal"><summary>Alunos inativos (${outros.length})</summary>${outros.map(card).join('')}</details>`;
+ const pg=ativos.filter(x=>x.pago),pd=ativos.filter(x=>!x.pago);
+ let h='<h3>Financeiro (só você vê)</h3><div class="chips w">'+['todos'].concat(meses).map(m=>`<button class="${finMes===m?'on':''}" data-do="fmes" data-id="${m}">${m==='todos'?'Todos':mesLab(m)}</button>`).join('')+'</div>';
+ h+=`<div class="card"><b>${finMes==='todos'?'Resumo geral':'Recebimentos de '+mesLab(finMes)}</b>\nRecebido: ${pg.length} (${dinheiro(somaD(pg))})\n<b>A receber: ${pd.length} (${dinheiro(somaD(pd))})</b>\nTotal previsto: ${dinheiro(somaD(ativos))}</div>`;
+ h+=(pd.length?'<h3>A receber</h3>'+pd.map(card).join(''):'')+(pg.length?'<h3>Recebidos</h3>'+pg.map(card).join(''):'');
+ if(!ativos.length)h+='<p>Nenhum recebimento neste período.</p>';
+ if(inat.length)h+=`<details class="card" style="white-space:normal"><summary>Alunos inativos (${inat.length})</summary>${inat.map(card).join('')}</details>`;
+ const ma=finMes==='todos'?atual:finMes;
+ h+=`<details class="card" style="white-space:normal"><summary>Adicionar recebimento manual</summary><small>Para parcelas, mensalidades de outros meses ou qualquer valor fora do pacote.</small><label>Aluno<select id="nv_a">${alunos.filter(ativo).map(a=>`<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select></label><label>Mês do recebimento<input id="nv_m" type="month" value="${ma}"></label><label>Valor (R$)<input id="nv_v" type="number" step="0.01"></label><label>Descrição (opcional)<input id="nv_d" placeholder="Ex.: parcela 2 de 3"></label><button data-do="fnovo">Adicionar recebimento</button></details>`;
  return h;
 }
 
@@ -347,6 +359,19 @@ app.addEventListener('click',async e=>{
   else if(d==='rpend'){ok(await sb.from('renovacoes').update({pago:false,pago_em:null}).eq('id',id))}
   else if(d==='renovar'){const n=parseInt(v('rv_aulas'));if(!n||n<1){alert('Informe quantas aulas tem a renovação.');return}const a=ctx.a,nf=v('rv_fim')||a.fim||null;const sobra=contar(a,ctx.conc).p||0;const ult=ctx.conc.map(c=>c.data).sort().pop()||'';const ini=ult&&ult>=hojeSP()?addDias(ult,1):hojeSP();if(!confirm('Renovar: '+sobra+' aula(s) pendente(s) do pacote atual + '+n+' da renovação = '+(sobra+n)+' aulas no novo pacote, com a contagem de feitas zerada. Confirma?'))return;ok(await sb.from('renovacoes').insert({aluno_id:a.id,aulas:n,sobra,valor:v('rv_valor')?Number(v('rv_valor')):null,fim_anterior:a.fim||null,novo_fim:nf,aulas_prev:a.aulas??null,anteriores_prev:a.aulas_anteriores||0,inicio_prev:a.inicio||null,pago:false}));ok(await sb.from('alunos').update({aulas:sobra+n,aulas_anteriores:0,inicio:ini,fim:nf}).eq('id',a.id))}
   else if(d==='delren'){const r=ctx.rvs.find(x=>x.id===id);if(!r||!confirm('Desfazer esta renovação? O pacote volta ao que era antes e o valor sai do Financeiro.'))return;const a=ctx.a;ok(await sb.from('alunos').update({aulas:r.aulas_prev,aulas_anteriores:r.anteriores_prev||0,inicio:r.inicio_prev,fim:r.fim_anterior||null}).eq('id',a.id));ok(await sb.from('renovacoes').delete().eq('id',id))}
+  else if(d==='fmes'){finMes=id;finEdit=null}
+  else if(d==='fedit'){finEdit=id}
+  else if(d==='fcancel'){finEdit=null}
+  else if(d==='fpago'||d==='fpend'){const x=finItens.find(y=>y.key===id),p=d==='fpago',em=p?hojeSP():null;if(x.tipo==='p')ok(await sb.from('financeiro').upsert({aluno_id:x.al.id,pago:p,pago_em:em}));else ok(await sb.from(x.tipo==='r'?'renovacoes':'recebimentos').update({pago:p,pago_em:em}).eq('id',id.slice(2)))}
+  else if(d==='fsalvar'){const x=finItens.find(y=>y.key===id),val=v('fv')===''?null:Number(v('fv')),mes=v('fm')?v('fm')+'-01':null;
+   if(x.tipo==='p'){ok(await sb.from('alunos').update({valor:val}).eq('id',x.al.id));ok(await sb.from('financeiro').upsert({aluno_id:x.al.id,pago:x.pago,pago_em:x.pago_em||null,mes}))}
+   else if(x.tipo==='r')ok(await sb.from('renovacoes').update({valor:val,mes}).eq('id',id.slice(2)));
+   else ok(await sb.from('recebimentos').update({valor:val,mes:mes||x.mes+'-01',descricao:v('fd')||null}).eq('id',id.slice(2)));
+   finEdit=null}
+  else if(d==='fdel'){if(!confirm('Excluir este recebimento?'))return;ok(await sb.from('recebimentos').delete().eq('id',id.slice(2)));finEdit=null}
+  else if(d==='fnovo'){if(!v('nv_a')||!v('nv_m')||v('nv_v')===''){alert('Escolha o aluno, o mês e informe o valor.');return}ok(await sb.from('recebimentos').insert({aluno_id:v('nv_a'),mes:v('nv_m')+'-01',valor:Number(v('nv_v')),descricao:v('nv_d')||null,pago:false}));finMes=v('nv_m')}
+  else if(d==='esqueci'){if(!v('e')){alert('Digite seu e-mail no campo acima e toque de novo em "Esqueci minha senha".');return}ok(await sb.auth.resetPasswordForEmail(v('e'),{redirectTo:location.origin+location.pathname}));alert('Se esse e-mail tiver cadastro, enviamos um link para criar uma nova senha. Confira a caixa de entrada e o spam.');return}
+  else if(d==='novasenha'){if(v('ns1').length<8){alert('Use 8 caracteres ou mais.');return}if(v('ns1')!==v('ns2')){alert('As senhas não são iguais.');return}ok(await sb.auth.updateUser({password:v('ns1')}));recuperar=false;history.replaceState(null,'',location.pathname);const g=await sb.auth.getSession();eu=g.data.session?.user.email??null;alert('Senha criada. Você já está dentro.')}
   else if(d==='data'){dataSel=id;editSlot=null;editC=null}
   else if(d==='modo'){modoAg=id;editSlot=null}
   else if(d==='mes'){const r=dd(dataSel);r.setDate(1);r.setMonth(r.getMonth()+(+id));dataSel=isoD(r);editSlot=null}
@@ -400,5 +425,7 @@ app.addEventListener('click',async e=>{
  }catch(err){postPrint=false}finally{b.disabled=false}
 });
 app.addEventListener('change',e=>{if(['des_a','des_p','des_i','des_f'].includes(e.target.id)){if(e.target.id==='des_a')desAluno=e.target.value;if(e.target.id==='des_p'){desPer=e.target.value;if(desPer==='custom'&&!desIni){desFim=hojeSP();desIni=addDias(desFim,-30)}}if(e.target.id==='des_i')desIni=e.target.value;if(e.target.id==='des_f')desFim=e.target.value;tela();return}if(e.target.id==='ag_a')document.getElementById('ag_t').innerHTML='<option value="">Treino a definir</option>'+trAll.filter(y=>y.aluno_id===e.target.value).map(y=>`<option value="${y.id}">${esc(y.titulo)}</option>`).join('')});
+if(location.hash.includes('type=recovery'))recuperar=true;
+try{sb.auth.onAuthStateChange(ev=>{if(ev==='PASSWORD_RECOVERY'&&!recuperar){recuperar=true;tela()}})}catch(e){}
 sb.auth.getSession().then(({data})=>{eu=data.session?.user.email??null;return tela()}).catch(()=>{app.textContent='Não consegui conectar. Recarregue a página.'});
 </script></body></html>
